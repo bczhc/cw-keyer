@@ -5,7 +5,7 @@ use defmt::{panic, unwrap};
 use embassy_executor::Spawner;
 use embassy_futures::join::join;
 use embassy_rp::bind_interrupts;
-use embassy_rp::gpio::{Input, Level, Pull};
+use embassy_rp::gpio::{Input, Level, Output, Pull};
 use embassy_rp::peripherals::USB;
 use embassy_rp::usb::{Driver, Instance, InterruptHandler};
 use embassy_time::Timer;
@@ -13,7 +13,7 @@ use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
 use embassy_usb::driver::EndpointError;
 use embassy_usb::{Builder, Config};
 use keyer_lib::debouncer::Action;
-use keyer_lib::keyer::{Keyer, KeyerMode};
+use keyer_lib::keyer::{KeyEvent, Keyer, KeyerMode};
 use keyer_pico::{current_micro, current_nano, PaddleDebouncer};
 use log::{info, log};
 use {defmt_rtt as _, panic_probe as _};
@@ -34,6 +34,7 @@ async fn main(spawner: Spawner) {
     let driver = Driver::new(p.USB, Irqs);
     spawner.spawn(unwrap!(logger_task(driver)));
 
+    let mut led = Output::new(p.PIN_25, Level::Low);
     let dit_pin = Input::new(p.PIN_2, Pull::Up);
     let dah_pin = Input::new(p.PIN_3, Pull::Up);
 
@@ -78,6 +79,12 @@ async fn main(spawner: Spawner) {
 
         for x in events {
             info!("{}", x.as_str());
+
+            match x {
+                KeyEvent::KeyOn => led.set_high(),
+                KeyEvent::KeyOff => led.set_low(),
+                _ => {}
+            }
         }
 
         // let key_on = keyer.is_key_on();
