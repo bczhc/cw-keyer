@@ -105,6 +105,24 @@ https://github.com/user-attachments/assets/2d7cf41b-c67e-4de2-a46a-82b4df91252b
 
 (Audio latency happens here because it's that the screen recorder sucks but not the app has the issue.)
 
+## Use on a Raspberry PI Pico
+
+See `pico` folder. In short: Pico implementation = interface + debouncer + keyer.
+
+**Pins**
+
+- GP 2: dit paddle
+- GP 3: dah paddle
+- GND: GND
+
+The pico implementation also contains a USB serial emulation. This means you can still connect it to a *nix host and do
+something like:
+
+```shell
+sudo chmod 777 /dev/ttyACM0 && sudo stty -F /dev/ttyACM0 115200 min 1 time 0 igncr
+cat /dev/ttyACM0 | pee ./audio-out.py ./decoder-wtype.py visualizer/target/debug/visualizer
+```
+
 ## Notes
 
 I use this as a software-defined Morse keyer solution. Stuff is _mostly_ vibe coded with OpenCode:deepseek-v4-pro - fair warning. The README however, is written by me all by-hand :).
