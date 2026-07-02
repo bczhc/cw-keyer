@@ -1,6 +1,8 @@
 //! Queue-based keyer supporting Iambic A, Iambic B, Ultimatic, and Straight modes.
 //!
 //! Architecture follows the queue model from didahdit.com.
+//!
+//! All time values are in **microseconds** (`u64`).
 
 use heapless::{Deque, Vec as HVec};
 
@@ -51,8 +53,8 @@ impl Element {
 #[derive(Clone, Copy, PartialEq)]
 enum PlayState {
     Idle,
-    PlayingElement { start: f64, duration: f64 },
-    InGap { start: f64 },
+    PlayingElement { start: u64, duration: u64 },
+    InGap { start: u64 },
 }
 
 pub struct Keyer {
@@ -65,18 +67,22 @@ pub struct Keyer {
     queue: Deque<Element, QUEUE_CAP>,
     key_on: bool,
     play_state: PlayState,
-    inter_element: f64,
-    dit_len: f64,
-    dah_len: f64,
-    char_deadline: Option<f64>,
-    word_deadline: Option<f64>,
-    straight_hold_start: f64,
+    inter_element: u64,
+    dit_len: u64,
+    dah_len: u64,
+    char_deadline: Option<u64>,
+    word_deadline: Option<u64>,
+    straight_hold_start: u64,
     events: HVec<KeyEvent, EVENTS_CAP>,
 }
 
 impl Keyer {
+    /// Create a new keyer.
+    ///
+    /// `wpm` is words per minute (standard PARIS timing: 1 dit = 1.2 / wpm s).
     pub fn new(wpm: f64, mode: KeyerMode) -> Self {
-        let unit = 1.2 / wpm;
+        // dit length in microseconds: 1.2 / wpm * 1_000_000
+        let unit = (1_200_000.0 / wpm) as u64;
         Self {
             mode,
             dit_paddle: false,
@@ -89,10 +95,10 @@ impl Keyer {
             play_state: PlayState::Idle,
             inter_element: unit,
             dit_len: unit,
-            dah_len: 3.0 * unit,
+            dah_len: 3 * unit,
             char_deadline: None,
             word_deadline: None,
-            straight_hold_start: 0.0,
+            straight_hold_start: 0,
             events: HVec::new(),
         }
     }
@@ -101,7 +107,7 @@ impl Keyer {
         self.key_on
     }
 
-    pub fn set_dit(&mut self, pressed: bool, now: f64) -> bool {
+    pub fn set_dit(&mut self, pressed: bool, now: u64) -> bool {
         if self.mode == KeyerMode::Straight {
             let was_any = self.dit_paddle || self.dah_paddle;
             self.dit_paddle = pressed;
@@ -118,7 +124,7 @@ impl Keyer {
         false
     }
 
-    pub fn set_dah(&mut self, pressed: bool, now: f64) -> bool {
+    pub fn set_dah(&mut self, pressed: bool, now: u64) -> bool {
         if self.mode == KeyerMode::Straight {
             let was_any = self.dit_paddle || self.dah_paddle;
             self.dah_paddle = pressed;
@@ -135,7 +141,7 @@ impl Keyer {
         false
     }
 
-    fn straight_key_update(&mut self, was_any: bool, is_any: bool, now: f64) {
+    fn straight_key_update(&mut self, was_any: bool, is_any: bool, now: u64) {
         if is_any && !was_any {
             self.char_deadline = None;
             self.word_deadline = None;
@@ -147,7 +153,8 @@ impl Keyer {
             self.events.push(KeyEvent::KeyOff).ok();
 
             let elapsed = now - self.straight_hold_start;
-            let threshold = self.dah_len * 2.0 / 3.0;
+            // Threshold: dah length * 2 / 3
+            let threshold = self.dah_len * 2 / 3;
             let element = if elapsed >= threshold {
                 Element::Dah
             } else {
@@ -158,14 +165,14 @@ impl Keyer {
                 Element::Dah => KeyEvent::Dah,
             }).ok();
 
-            self.char_deadline = Some(now + 3.0 * self.inter_element);
-            self.word_deadline = Some(now + 7.0 * self.inter_element);
+            self.char_deadline = Some(now + 3 * self.inter_element);
+            self.word_deadline = Some(now + 7 * self.inter_element);
         }
     }
 
     /// Advance the state machine. Returns all events that occurred since the
     /// last call.
-    pub fn tick(&mut self, now: f64) -> EventBuf {
+    pub fn tick(&mut self, now: u64) -> EventBuf {
         if self.mode == KeyerMode::Straight {
             if let Some(dl) = self.char_deadline {
                 if now >= dl {
@@ -227,7 +234,7 @@ impl Keyer {
         core::mem::replace(&mut self.events, HVec::new())
     }
 
-    fn serve_queue_or_decide(&mut self, now: f64) {
+    fn serve_queue_or_decide(&mut self, now: u64) {
         if let Some(element) = self.queue.pop_front() {
             self.start_element(element, now);
             return;
@@ -276,7 +283,7 @@ impl Keyer {
         }).ok();
     }
 
-    fn start_element(&mut self, element: Element, now: f64) {
+    fn start_element(&mut self, element: Element, now: u64) {
         let duration = match element {
             Element::Dit => self.dit_len,
             Element::Dah => self.dah_len,
@@ -290,7 +297,7 @@ impl Keyer {
         self.squeezed_last_element = self.dit_paddle && self.dah_paddle;
 
         let end = now + duration;
-        self.char_deadline = Some(end + 3.0 * self.inter_element);
-        self.word_deadline = Some(end + 7.0 * self.inter_element);
+        self.char_deadline = Some(end + 3 * self.inter_element);
+        self.word_deadline = Some(end + 7 * self.inter_element);
     }
 }

@@ -55,7 +55,7 @@ fn main() -> io::Result<()> {
     let mut dah = Debouncer::new();
 
     loop {
-        let now = start.elapsed().as_secs_f64();
+        let now = start.elapsed().as_micros() as u64;
 
         // Read "GPIO" pins.
         let dit_pin = DIT_PRESSED.load(Ordering::Relaxed);

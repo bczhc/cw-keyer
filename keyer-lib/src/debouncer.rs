@@ -13,13 +13,15 @@
 //! - If the paddle is still held → wait for the physical up.
 //! - If the paddle has already been released → emit up right away.
 //!
+//! All times are in **microseconds** (`u64`).
+//!
 //! ## Usage (polling style, MCU-friendly)
 //!
 //! ```ignore
 //! let mut deb = Debouncer::new();
 //! loop {
-//!     let now = ...;
-//!     let pin = read_gpio();  // true = pressed
+//!     let now = time_now_us();  // u64, microseconds
+//!     let pin = read_gpio();    // true = pressed
 //!     if let Some(action) = deb.poll(now, pin) {
 //!         match action {
 //!             Action::Down => { /* ... */ }
@@ -33,10 +35,10 @@
 
 /// Drops any down that arrives within this window after an up
 /// (release-bounce suppression).
-const POST_UP_INHIBIT: f64 = 0.006; // 6 ms
+const POST_UP_INHIBIT: u64 = 6_000; // 6 ms
 
 /// Ensures every press lasts at least this long.
-const MIN_DURATION: f64 = 0.020; // 20 ms
+const MIN_DURATION: u64 = 20_000; // 20 ms
 
 // ── public types ─────────────────────────────────────────────────────
 
@@ -53,7 +55,7 @@ pub enum Action {
 /// Internally it detects edges and runs both debounce layers.
 pub struct Debouncer {
     /// Layer 1 — post‑up inhibit window.
-    last_up: Option<f64>,
+    last_up: Option<u64>,
 
     /// Layer 2 — minimum press duration state machine.
     state: State,
@@ -68,7 +70,7 @@ pub struct Debouncer {
 enum State {
     Idle,
     Debouncing {
-        deadline: f64,
+        deadline: u64,
         pressed: bool,
     },
     Down,
@@ -86,8 +88,13 @@ impl Debouncer {
     }
 
     /// Call every tick with the current physical pin state.
+    ///
+    /// `now` is the current time in **microseconds** (`u64`).  On a PC use
+    /// `Instant::elapsed().as_micros() as u64`; on an MCU use a free-running
+    /// microsecond counter.
+    ///
     /// Returns the action to emit, if any.
-    pub fn poll(&mut self, now: f64, pressed: bool) -> Option<Action> {
+    pub fn poll(&mut self, now: u64, pressed: bool) -> Option<Action> {
         let from_timer = self.tick(now);
         let from_edge = if pressed != self.prev {
             self.prev = pressed;
@@ -101,7 +108,7 @@ impl Debouncer {
     // ── private methods ──────────────────────────────────────────────
 
     /// Check timer expiry (layer 2).
-    fn tick(&mut self, now: f64) -> Option<Action> {
+    fn tick(&mut self, now: u64) -> Option<Action> {
         match self.state {
             State::Debouncing { deadline, pressed } if now >= deadline => match pressed {
                 true => {
@@ -119,7 +126,7 @@ impl Debouncer {
     }
 
     /// Process a pin-level edge.
-    fn handle(&mut self, down: bool, now: f64) -> Option<Action> {
+    fn handle(&mut self, down: bool, now: u64) -> Option<Action> {
         match self.state {
             State::Idle => {
                 if !down {

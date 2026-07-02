@@ -101,10 +101,10 @@ fn main() -> io::Result<()> {
 
     let mut stdout = stdout().lock();
 
-    let mut idle_since: Option<f64> = None;
+    let mut idle_since: Option<u64> = None;
 
     loop {
-        let now = start.elapsed().as_secs_f64();
+        let now = start.elapsed().as_micros() as u64;
 
         match rx.try_recv() {
             Ok(cmd) => {
