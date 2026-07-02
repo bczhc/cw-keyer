@@ -15,48 +15,47 @@ pub fn current_micro() -> u64 {
     embassy_time::Instant::now().as_micros()
 }
 
-/// Spin delay.
-pub macro delay_ms($m:expr) {{
-    let start = current_nano();
-    loop {
-        if current_nano() - start >= $m * 1_000_000 {
-            break;
-        }
-    }
-}}
-
+/// Input -> cancellation debouncer -> quirk debouncer -> debounced
 pub struct PaddleDebouncer {
     input: Input<'static>,
-    debouncer: debouncer::Debouncer,
-    /// true = pressed
-    debounced: bool,
+
+    cancellation: debouncer::CancellationDebouncer,
+    cancellation_debounced: bool,
+
+    quirk: debouncer::Debouncer,
+    quirk_debounced: bool,
 }
 
 impl PaddleDebouncer {
     pub fn new(input: Input<'static>) -> Self {
         Self {
             input,
-            debounced: false,
-            debouncer: debouncer::Debouncer::new(),
+            quirk: debouncer::Debouncer::new(),
+            cancellation: debouncer::CancellationDebouncer::new(),
+            cancellation_debounced: false,
+            quirk_debounced: false,
         }
     }
 
     #[inline(always)]
     pub fn tick(&mut self) -> Option<Action> {
         let now = current_micro();
-        let emit = self.debouncer.poll(now, self.input.is_low());
+
+        let emit = self.cancellation.poll(now, self.input.is_low());
         if let Some(e) = emit {
-            match e {
-                Action::Down => self.debounced = true,
-                Action::Up => self.debounced = false,
-            }
+            self.cancellation_debounced = matches!(e, Action::Down);
+        }
+
+        let emit = self.quirk.poll(now, self.cancellation_debounced);
+        if let Some(e) = emit {
+            self.quirk_debounced = matches!(e, Action::Down);
         }
 
         emit
     }
 
     #[inline(always)]
-    pub fn debounced(&self) -> bool {
-        self.debounced
+    pub fn final_debounced(&self) -> bool {
+        self.quirk_debounced
     }
 }
