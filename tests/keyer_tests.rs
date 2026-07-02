@@ -1,4 +1,4 @@
-use cw_keyer::{Keyer, KeyerMode, KeyEvent};
+use keyer_lib::keyer::{KeyEvent, Keyer, KeyerMode};
 
 const WPM: f64 = 30.0;
 
@@ -35,8 +35,8 @@ fn key_sequence(events: &[(f64, KeyEvent)]) -> Vec<String> {
     let mut down: Option<f64> = None;
     for (t, e) in events {
         match e {
-            KeyEvent::KeyDown => down = Some(*t),
-            KeyEvent::KeyUp => {
+            KeyEvent::KeyOn => down = Some(*t),
+            KeyEvent::KeyOff => {
                 if let Some(down_t) = down.take() {
                     let dur = t - down_t;
                     if (dur - d).abs() < d * 0.4 {
@@ -116,7 +116,7 @@ fn ultimatic_no_extra_on_release() {
     }
     let key_downs_after_release = events
         .iter()
-        .filter(|(t, e)| *t >= release_time && matches!(e, KeyEvent::KeyDown))
+        .filter(|(t, e)| *t >= release_time && matches!(e, KeyEvent::KeyOn))
         .count();
     assert_eq!(key_downs_after_release, 0);
 }
@@ -262,11 +262,11 @@ fn straight_key_down_on_press_up_on_release() {
     // Press
     k.set_dit(true, 0.0);
     let ev = k.tick(0.0);
-    assert!(ev.iter().any(|e| matches!(e, KeyEvent::KeyDown)), "should emit KeyDown on press, got {:?}", ev);
-    assert!(!ev.iter().any(|e| matches!(e, KeyEvent::KeyUp)), "no KeyUp yet");
+    assert!(ev.iter().any(|e| matches!(e, KeyEvent::KeyOn)), "should emit KeyDown on press, got {:?}", ev);
+    assert!(!ev.iter().any(|e| matches!(e, KeyEvent::KeyOff)), "no KeyUp yet");
 
     // Release
     k.set_dit(false, 0.1);
     let ev = k.tick(0.1);
-    assert!(ev.iter().any(|e| matches!(e, KeyEvent::KeyUp)), "should emit KeyUp on release");
+    assert!(ev.iter().any(|e| matches!(e, KeyEvent::KeyOff)), "should emit KeyUp on release");
 }
