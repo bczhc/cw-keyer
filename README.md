@@ -111,9 +111,12 @@ See `pico` folder. In short: Pico implementation = interface + debouncer + keyer
 
 **Pins**
 
-- GP 2: dit paddle
-- GP 3: dah paddle
-- GND: GND
+- Paddles input:
+   - GP 2: dit paddle
+   - GP 3: dah paddle
+   - GND: GND
+- Key out: `GP 4` and `3V3`
+- Buzzer out: `GP 14` and `3V3`
 
 The pico implementation also contains a USB serial emulation. This means you can still connect it to a *nix host and do
 something like:
