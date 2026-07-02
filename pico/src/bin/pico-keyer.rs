@@ -4,10 +4,11 @@
 use defmt::{panic, unwrap};
 use embassy_executor::Spawner;
 use embassy_futures::join::join;
-use embassy_rp::bind_interrupts;
 use embassy_rp::gpio::{Input, Level, Output, Pull};
 use embassy_rp::peripherals::USB;
+use embassy_rp::pwm::Pwm;
 use embassy_rp::usb::{Driver, Instance, InterruptHandler};
+use embassy_rp::{bind_interrupts, pwm};
 use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
 use embassy_usb::driver::EndpointError;
@@ -39,6 +40,15 @@ async fn main(spawner: Spawner) {
     let mut key_out = Output::new(p.PIN_4, Level::High);
     let dit_pin = Input::new(p.PIN_2, Pull::Up);
     let dah_pin = Input::new(p.PIN_3, Pull::Up);
+
+    let mut pwm_config = pwm::Config::default();
+    pwm_config.top = 22321;
+    pwm_config.divider = 8.into();
+    pwm_config.compare_a = 200;
+    pwm_config.enable = true;
+    let mut buzzer_pwm = Pwm::new_output_a(p.PWM_SLICE7, p.PIN_14, pwm_config.clone());
+    pwm_config.enable = false;
+    buzzer_pwm.set_config(&pwm_config);
 
     let mut dit_deb = PaddleDebouncer::new(dit_pin);
     let mut dah_deb = PaddleDebouncer::new(dah_pin);
@@ -84,11 +94,15 @@ async fn main(spawner: Spawner) {
                 KeyEvent::KeyOn => {
                     led.set_high();
                     key_out.set_low();
-                },
+                    pwm_config.enable = true;
+                    buzzer_pwm.set_config(&pwm_config);
+                }
                 KeyEvent::KeyOff => {
                     led.set_low();
                     key_out.set_high();
-                },
+                    pwm_config.enable = false;
+                    buzzer_pwm.set_config(&pwm_config);
+                }
                 _ => {}
             }
         }
