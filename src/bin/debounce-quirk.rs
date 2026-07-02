@@ -1,146 +1,87 @@
-//! Debounce filter for dah paddle events.
-//!
-//! Ensures every dah press has a minimum duration of `MIN_DAH_DURATION` (10 ms).
-//! When the first dah-down arrives the filter immediately echoes it, then starts
-//! a timer.  Any dah-up / dah-down events that occur while the timer is running
-//! are absorbed (only the *latest* paddle state is remembered).  Once the timer
-//! expires:
-//!
-//! - If the paddle is still held → wait for the physical dah-up.
-//! - If the paddle has already been released → emit dah-up right away.
-//!
-//! Dit events pass through unchanged.
+//! Debounce filter demo — reads paddle events from stdin, writes debounced
+//! output to stdout.
 //!
 //! ## stdin / stdout (one per line)
 //!   dit down  /  dit up
 //!   dah down  /  dah up
+//!
+//! ## Architecture (MCU style)
+//! One background thread simulates GPIO by reading stdin lines and writing
+//! atomic globals.  The main loop polls those globals and runs the debounce
+//! state machine — the same pattern you'd use on a microcontroller reading
+//! real pins.
 
-use std::io::{self, stdin, stdout, BufRead, Write};
-use std::sync::mpsc::{self, TryRecvError};
+use std::io::{self, stdout, BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-/// Minimum dah duration in seconds.
-const MIN_DAH_DURATION: f64 /* in seconds */ = 0.020;
+use keyer_lib::debouncer::{Action, Debouncer};
 
-// ── channel ──────────────────────────────────────────────────────────
+// ── constants ────────────────────────────────────────────────────────
 
-enum Cmd {
-    Dit(bool), // true = down, false = up
-    Dah(bool),
-}
+const POST_UP_INHIBIT: f64 = 0.006; // 6 ms — release-bounce suppression
+const MIN_DIT_DURATION: f64 = 0.020; // 20 ms
+const MIN_DAH_DURATION: f64 = 0.020; // 20 ms
+const TICK_INTERVAL: Duration = Duration::from_micros(100);
 
-// ── dah state machine ────────────────────────────────────────────────
+// ── "GPIO" globals (set by the reader thread) ────────────────────────
 
-enum DahState {
-    /// No dah activity.
-    Idle,
-    /// Timer running — absorbing bounce, recording latest paddle state.
-    Debouncing {
-        deadline: f64,
-        pressed: bool,
-    },
-    /// Legitimate dah-down already output; waiting for physical dah-up.
-    Down,
-}
+static DIT_PRESSED: AtomicBool = AtomicBool::new(false);
+static DAH_PRESSED: AtomicBool = AtomicBool::new(false);
 
 // ── main ─────────────────────────────────────────────────────────────
 
 fn main() -> io::Result<()> {
-    let (tx, rx) = mpsc::channel::<Cmd>();
-
-    // Reader thread — parses stdin lines, sends commands.
-    thread::spawn(move || {
-        let stdin = stdin().lock();
+    // Background thread: read stdin, update "GPIO" globals.
+    thread::spawn(|| {
+        let stdin = io::stdin().lock();
         for line in stdin.lines() {
             let line = match line {
                 Ok(l) => l,
                 Err(_) => break,
             };
-            let cmd = match line.trim() {
-                "dit down" => Some(Cmd::Dit(true)),
-                "dit up" => Some(Cmd::Dit(false)),
-                "dah down" => Some(Cmd::Dah(true)),
-                "dah up" => Some(Cmd::Dah(false)),
-                _ => None,
-            };
-            if let Some(c) = cmd {
-                if tx.send(c).is_err() {
-                    break;
-                }
+            match line.trim() {
+                "dit down" => DIT_PRESSED.store(true, Ordering::Relaxed),
+                "dit up" => DIT_PRESSED.store(false, Ordering::Relaxed),
+                "dah down" => DAH_PRESSED.store(true, Ordering::Relaxed),
+                "dah up" => DAH_PRESSED.store(false, Ordering::Relaxed),
+                _ => {}
             }
         }
     });
 
     let start = Instant::now();
     let mut stdout = stdout().lock();
-    let mut dah: DahState = DahState::Idle;
+
+    let mut dit = Debouncer::new(POST_UP_INHIBIT, MIN_DIT_DURATION);
+    let mut dah = Debouncer::new(POST_UP_INHIBIT, MIN_DAH_DURATION);
 
     loop {
         let now = start.elapsed().as_secs_f64();
 
-        // ── timer expiry ─────────────────────────────────────────────
-        if let DahState::Debouncing { deadline, pressed } = &dah {
-            if now >= *deadline {
-                match pressed {
-                    true => {
-                        // Paddle still held — legitimate long press.
-                        dah = DahState::Down;
-                    }
-                    false => {
-                        // Paddle already released — emit dah-up to meet
-                        // the minimum duration.
-                        writeln!(stdout, "dah up")?;
-                        stdout.flush()?;
-                        dah = DahState::Idle;
-                    }
-                }
-            }
-        }
+        // Read "GPIO" pins.
+        let dit_pin = DIT_PRESSED.load(Ordering::Relaxed);
+        let dah_pin = DAH_PRESSED.load(Ordering::Relaxed);
 
-        // ── incoming commands ────────────────────────────────────────
-        match rx.try_recv() {
-            Ok(cmd) => match cmd {
-                Cmd::Dit(down) => {
-                    writeln!(stdout, "dit {}", if down { "down" } else { "up" })?;
-                    stdout.flush()?;
-                }
-                Cmd::Dah(down) => match &dah {
-                    DahState::Idle => {
-                        if down {
-                            // First dah-down — echo immediately, start timer.
-                            writeln!(stdout, "dah down")?;
-                            stdout.flush()?;
-                            dah = DahState::Debouncing {
-                                deadline: now + MIN_DAH_DURATION,
-                                pressed: true,
-                            };
-                        }
-                        // Spurious dah-up while idle → ignore.
-                    }
-                    DahState::Debouncing { deadline, .. } => {
-                        // Absorb — only remember latest paddle state.
-                        dah = DahState::Debouncing {
-                            deadline: *deadline,
-                            pressed: down,
-                        };
-                    }
-                    DahState::Down => {
-                        if !down {
-                            writeln!(stdout, "dah up")?;
-                            stdout.flush()?;
-                            dah = DahState::Idle;
-                        }
-                        // Redundant dah-down while already down → ignore.
-                    }
-                },
-            },
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => break,
-        }
+        // Run debounce state machines.
+        emit(&mut stdout, "dit", dit.poll(now, dit_pin))?;
+        emit(&mut stdout, "dah", dah.poll(now, dah_pin))?;
 
-        thread::sleep(std::time::Duration::from_micros(100));
+        thread::sleep(TICK_INTERVAL);
     }
+}
 
+// ── helper ───────────────────────────────────────────────────────────
+
+fn emit(stdout: &mut impl Write, label: &str, action: Option<Action>) -> io::Result<()> {
+    if let Some(a) = action {
+        let word = match a {
+            Action::Down => "down",
+            Action::Up => "up",
+        };
+        writeln!(stdout, "{label} {word}")?;
+        stdout.flush()?;
+    }
     Ok(())
 }

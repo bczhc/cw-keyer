@@ -27,7 +27,7 @@ use std::time::Instant;
 use std::thread;
 
 use clap::Parser;
-use keyer_lib::{KeyEvent, Keyer, KeyerMode};
+use keyer_lib::keyer::{KeyEvent, Keyer, KeyerMode};
 
 // ── CLI ────────────────────────────────────────────────────────────
 
