@@ -1,10 +1,10 @@
 //! Per-paddle debounce filter with two independent layers.
 //!
-//! **Layer 1 — Post-up inhibit**
-//! After an up event is emitted, any down arriving within `post_up_inhibit`
-//! seconds is silently dropped.  This catches "release bounce".
+//! **Layer 1 — Post-up inhibit (6 ms)**
+//! After an up event is emitted, any down arriving within this window is
+//! silently dropped.  This catches the "release bounce".
 //!
-//! **Layer 2 — Minimum press duration**
+//! **Layer 2 — Minimum press duration (20 ms)**
 //! When the first down survives layer 1 the filter immediately echoes it,
 //! then starts a timer.  Any up / down events while the timer is running
 //! are absorbed (only the *latest* paddle state is remembered).
@@ -16,7 +16,7 @@
 //! ## Usage (polling style, MCU-friendly)
 //!
 //! ```ignore
-//! let mut deb = Debouncer::new(0.006, 0.020);
+//! let mut deb = Debouncer::new();
 //! loop {
 //!     let now = ...;
 //!     let pin = read_gpio();  // true = pressed
@@ -28,6 +28,15 @@
 //!     }
 //! }
 //! ```
+
+// ── constants ─────────────────────────────────────────────────────────
+
+/// Drops any down that arrives within this window after an up
+/// (release-bounce suppression).
+const POST_UP_INHIBIT: f64 = 0.006; // 6 ms
+
+/// Ensures every press lasts at least this long.
+const MIN_DURATION: f64 = 0.020; // 20 ms
 
 // ── public types ─────────────────────────────────────────────────────
 
@@ -45,11 +54,9 @@ pub enum Action {
 pub struct Debouncer {
     /// Layer 1 — post‑up inhibit window.
     last_up: Option<f64>,
-    post_up_inhibit: f64,
 
     /// Layer 2 — minimum press duration state machine.
     state: State,
-    min_duration: f64,
 
     /// Previous physical pin state (for edge detection).
     prev: bool,
@@ -70,18 +77,10 @@ enum State {
 // ── impl ─────────────────────────────────────────────────────────────
 
 impl Debouncer {
-    /// Create a new debouncer.
-    ///
-    /// - `post_up_inhibit` — seconds after an up during which incoming downs
-    ///   are suppressed (layer 1, typically ~6 ms).
-    /// - `min_duration` — minimum press duration in seconds (layer 2,
-    ///   typically ~20 ms).
-    pub fn new(post_up_inhibit: f64, min_duration: f64) -> Self {
+    pub fn new() -> Self {
         Self {
             last_up: None,
-            post_up_inhibit,
             state: State::Idle,
-            min_duration,
             prev: false,
         }
     }
@@ -128,12 +127,12 @@ impl Debouncer {
                 }
                 // Layer 1: post-up inhibit.
                 if let Some(t_up) = self.last_up {
-                    if now - t_up < self.post_up_inhibit {
+                    if now - t_up < POST_UP_INHIBIT {
                         return None;
                     }
                 }
                 self.state = State::Debouncing {
-                    deadline: now + self.min_duration,
+                    deadline: now + MIN_DURATION,
                     pressed: true,
                 };
                 Some(Action::Down)

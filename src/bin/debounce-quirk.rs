@@ -20,9 +20,6 @@ use keyer_lib::debouncer::{Action, Debouncer};
 
 // ── constants ────────────────────────────────────────────────────────
 
-const POST_UP_INHIBIT: f64 = 0.006; // 6 ms — release-bounce suppression
-const MIN_DIT_DURATION: f64 = 0.020; // 20 ms
-const MIN_DAH_DURATION: f64 = 0.020; // 20 ms
 const TICK_INTERVAL: Duration = Duration::from_micros(100);
 
 // ── "GPIO" globals (set by the reader thread) ────────────────────────
@@ -54,8 +51,8 @@ fn main() -> io::Result<()> {
     let start = Instant::now();
     let mut stdout = stdout().lock();
 
-    let mut dit = Debouncer::new(POST_UP_INHIBIT, MIN_DIT_DURATION);
-    let mut dah = Debouncer::new(POST_UP_INHIBIT, MIN_DAH_DURATION);
+    let mut dit = Debouncer::new();
+    let mut dah = Debouncer::new();
 
     loop {
         let now = start.elapsed().as_secs_f64();
