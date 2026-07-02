@@ -27,7 +27,7 @@ use std::time::Instant;
 use std::thread;
 
 use clap::Parser;
-use keyer_lib::keyer::{KeyEvent, Keyer, KeyerMode};
+use keyer_lib::keyer::{Keyer, KeyerMode};
 
 // ── CLI ────────────────────────────────────────────────────────────
 
@@ -143,15 +143,7 @@ fn main() -> io::Result<()> {
         let had_events = !events.is_empty();
 
         for event in events {
-            let msg = match event {
-                KeyEvent::KeyOn => "key on",
-                KeyEvent::KeyOff => "key off",
-                KeyEvent::Dit => "dit",
-                KeyEvent::Dah => "dah",
-                KeyEvent::CharSpace => "char",
-                KeyEvent::WordSpace => "word",
-            };
-            writeln!(stdout, "{msg}")?;
+            writeln!(stdout, "{}", event.as_str())?;
             stdout.flush()?;
         }
 

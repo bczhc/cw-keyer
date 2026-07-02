@@ -26,6 +26,8 @@ embassy-usb = "0.6.0"
 embassy-usb-logger = "0.6.0"
 log = "0.4.33"
 
+keyer-lib = { path = "../keyer-lib" }
+
 
 # but you can use any BSP. Uncomment this to use the pro_micro_rp2040 BSP instead
 # sparkfun-pro-micro-rp2040 = "0.8"

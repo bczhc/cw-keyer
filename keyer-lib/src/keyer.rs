@@ -26,6 +26,20 @@ pub enum KeyEvent {
     WordSpace,
 }
 
+impl KeyEvent {
+    /// Human-readable label for each event, used for stdout / logging.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            KeyEvent::KeyOn => "key on",
+            KeyEvent::KeyOff => "key off",
+            KeyEvent::Dit => "dit",
+            KeyEvent::Dah => "dah",
+            KeyEvent::CharSpace => "char",
+            KeyEvent::WordSpace => "word",
+        }
+    }
+}
+
 /// Keyer mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyerMode {
@@ -107,6 +121,12 @@ impl Keyer {
         self.key_on
     }
 
+    /// Call on a **rising edge** of the dit paddle (physical press).
+    ///
+    /// Call on a **falling edge** (physical release) with `pressed: false`.
+    /// Do **not** call every tick — only when the pin state *changes*.
+    ///
+    /// `now` is the current time in microseconds.
     pub fn set_dit(&mut self, pressed: bool, now: u64) -> bool {
         if self.mode == KeyerMode::Straight {
             let was_any = self.dit_paddle || self.dah_paddle;
@@ -124,6 +144,12 @@ impl Keyer {
         false
     }
 
+    /// Call on a **rising edge** of the dah paddle (physical press).
+    ///
+    /// Call on a **falling edge** (physical release) with `pressed: false`.
+    /// Do **not** call every tick — only when the pin state *changes*.
+    ///
+    /// `now` is the current time in microseconds.
     pub fn set_dah(&mut self, pressed: bool, now: u64) -> bool {
         if self.mode == KeyerMode::Straight {
             let was_any = self.dit_paddle || self.dah_paddle;

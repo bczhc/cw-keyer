@@ -1,7 +1,3 @@
-//! This example shows how to use USB (Universal Serial Bus) in the RP2040 chip as well as how to create multiple usb classes for one device
-//!
-//! This creates a USB serial port that echos. It will also print out logging information on a separate serial device
-
 #![no_std]
 #![no_main]
 
@@ -9,19 +5,25 @@ use defmt::{panic, unwrap};
 use embassy_executor::Spawner;
 use embassy_futures::join::join;
 use embassy_rp::bind_interrupts;
+use embassy_rp::gpio::{Input, Level, Pull};
 use embassy_rp::peripherals::USB;
 use embassy_rp::usb::{Driver, Instance, InterruptHandler};
 use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
 use embassy_usb::driver::EndpointError;
 use embassy_usb::{Builder, Config};
-use {defmt_rtt as _, panic_probe as _};
+use keyer_lib::debouncer::Action;
+use keyer_lib::keyer::{Keyer, KeyerMode};
+use keyer_pico::{current_micro, current_nano, PaddleDebouncer};
 use log::{info, log};
-use keyer_pico::{current_micro, current_nano};
+use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => InterruptHandler<USB>;
 });
+
+const WPM: f64 = 25.0;
+const KEYER_MODE: KeyerMode = KeyerMode::Ultimatic;
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
@@ -30,19 +32,63 @@ async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
     let driver = Driver::new(p.USB, Irqs);
-
     spawner.spawn(unwrap!(logger_task(driver)));
 
-    let mut counter = 0_u64;
-    let mut start = current_micro();
+    let dit_pin = Input::new(p.PIN_2, Pull::Up);
+    let dah_pin = Input::new(p.PIN_3, Pull::Up);
+
+    let mut dit_deb = PaddleDebouncer::new(dit_pin);
+    let mut dah_deb = PaddleDebouncer::new(dah_pin);
+
+    let mut keyer = Keyer::new(WPM, KEYER_MODE);
+
+    let mut last_key_out = false;
+
     loop {
-        if current_micro() - start >= 1000_000 {
-            info!("Counter: {counter}");
-            counter = 0;
-            start = current_micro();
-            continue;
+        let dit_emit = dit_deb.tick();
+        let dah_emit = dah_deb.tick();
+
+        let now = current_micro();
+        if let Some(e) = dit_emit {
+            match e {
+                Action::Down => {
+                    info!("dit down");
+                    keyer.set_dit(true, now);
+                }
+                Action::Up => {
+                    info!("dit up");
+                    keyer.set_dit(false, now);
+                }
+            };
+        };
+        if let Some(e) = dah_emit {
+            match e {
+                Action::Down => {
+                    info!("dah down");
+                    keyer.set_dah(true, now);
+                }
+                Action::Up => {
+                    info!("dah up");
+                    keyer.set_dah(false, now);
+                }
+            };
+        };
+
+        let events = keyer.tick(now);
+
+        for x in events {
+            info!("{}", x.as_str());
         }
-        counter += 1;
+
+        // let key_on = keyer.is_key_on();
+        // if key_on != last_key_out {
+        //     last_key_out = key_on;
+        //     match key_on {
+        //         true => info!("key on"),
+        //         false => info!("key off"),
+        //     };
+        // }
+
         Timer::after_secs(0).await;
     }
 }
