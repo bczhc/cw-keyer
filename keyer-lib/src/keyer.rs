@@ -2,7 +2,16 @@
 //!
 //! Architecture follows the queue model from didahdit.com.
 
-use std::collections::VecDeque;
+use heapless::{Deque, Vec as HVec};
+
+/// Maximum number of elements queued at once.
+const QUEUE_CAP: usize = 8;
+
+/// Maximum number of events emitted per tick.
+const EVENTS_CAP: usize = 16;
+
+/// Buffer returned by [`Keyer::tick`].
+pub type EventBuf = HVec<KeyEvent, EVENTS_CAP>;
 
 /// Events emitted by the keyer.  Callers drain these from [`Keyer::tick`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +62,7 @@ pub struct Keyer {
     last_pressed: Option<Element>,
     last_queued: Option<Element>,
     squeezed_last_element: bool,
-    queue: VecDeque<Element>,
+    queue: Deque<Element, QUEUE_CAP>,
     key_on: bool,
     play_state: PlayState,
     inter_element: f64,
@@ -62,7 +71,7 @@ pub struct Keyer {
     char_deadline: Option<f64>,
     word_deadline: Option<f64>,
     straight_hold_start: f64,
-    events: Vec<KeyEvent>,
+    events: HVec<KeyEvent, EVENTS_CAP>,
 }
 
 impl Keyer {
@@ -75,7 +84,7 @@ impl Keyer {
             last_pressed: None,
             last_queued: None,
             squeezed_last_element: false,
-            queue: VecDeque::new(),
+            queue: Deque::new(),
             key_on: false,
             play_state: PlayState::Idle,
             inter_element: unit,
@@ -84,7 +93,7 @@ impl Keyer {
             char_deadline: None,
             word_deadline: None,
             straight_hold_start: 0.0,
-            events: Vec::new(),
+            events: HVec::new(),
         }
     }
 
@@ -132,10 +141,10 @@ impl Keyer {
             self.word_deadline = None;
             self.straight_hold_start = now;
             self.key_on = true;
-            self.events.push(KeyEvent::KeyOn);
+            self.events.push(KeyEvent::KeyOn).ok();
         } else if !is_any && was_any {
             self.key_on = false;
-            self.events.push(KeyEvent::KeyOff);
+            self.events.push(KeyEvent::KeyOff).ok();
 
             let elapsed = now - self.straight_hold_start;
             let threshold = self.dah_len * 2.0 / 3.0;
@@ -147,7 +156,7 @@ impl Keyer {
             self.events.push(match element {
                 Element::Dit => KeyEvent::Dit,
                 Element::Dah => KeyEvent::Dah,
-            });
+            }).ok();
 
             self.char_deadline = Some(now + 3.0 * self.inter_element);
             self.word_deadline = Some(now + 7.0 * self.inter_element);
@@ -156,22 +165,22 @@ impl Keyer {
 
     /// Advance the state machine. Returns all events that occurred since the
     /// last call.
-    pub fn tick(&mut self, now: f64) -> Vec<KeyEvent> {
+    pub fn tick(&mut self, now: f64) -> EventBuf {
         if self.mode == KeyerMode::Straight {
             if let Some(dl) = self.char_deadline {
                 if now >= dl {
-                    self.events.push(KeyEvent::CharSpace);
+                    self.events.push(KeyEvent::CharSpace).ok();
                     self.char_deadline = None;
                 }
             }
             if let Some(dl) = self.word_deadline {
                 if now >= dl {
-                    self.events.push(KeyEvent::WordSpace);
+                    self.events.push(KeyEvent::WordSpace).ok();
                     self.word_deadline = None;
                     self.char_deadline = None;
                 }
             }
-            return std::mem::take(&mut self.events);
+            return core::mem::replace(&mut self.events, HVec::new());
         }
 
         let prev = self.key_on;
@@ -198,24 +207,24 @@ impl Keyer {
                 KeyEvent::KeyOn
             } else {
                 KeyEvent::KeyOff
-            });
+            }).ok();
         }
 
         if let Some(dl) = self.char_deadline {
             if now >= dl {
-                self.events.push(KeyEvent::CharSpace);
+                self.events.push(KeyEvent::CharSpace).ok();
                 self.char_deadline = None;
             }
         }
         if let Some(dl) = self.word_deadline {
             if now >= dl {
-                self.events.push(KeyEvent::WordSpace);
+                self.events.push(KeyEvent::WordSpace).ok();
                 self.word_deadline = None;
                 self.char_deadline = None; // word supersedes char
             }
         }
 
-        std::mem::take(&mut self.events)
+        core::mem::replace(&mut self.events, HVec::new())
     }
 
     fn serve_queue_or_decide(&mut self, now: f64) {
@@ -259,12 +268,12 @@ impl Keyer {
     }
 
     fn enqueue(&mut self, element: Element) {
-        self.queue.push_back(element);
+        self.queue.push_back(element).ok();
         self.last_queued = Some(element);
         self.events.push(match element {
             Element::Dit => KeyEvent::Dit,
             Element::Dah => KeyEvent::Dah,
-        });
+        }).ok();
     }
 
     fn start_element(&mut self, element: Element, now: f64) {
