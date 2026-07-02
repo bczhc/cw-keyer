@@ -35,6 +35,8 @@ async fn main(spawner: Spawner) {
     spawner.spawn(unwrap!(logger_task(driver)));
 
     let mut led = Output::new(p.PIN_25, Level::Low);
+    // The final key output. Active-low.
+    let mut key_out = Output::new(p.PIN_4, Level::High);
     let dit_pin = Input::new(p.PIN_2, Pull::Up);
     let dah_pin = Input::new(p.PIN_3, Pull::Up);
 
@@ -42,8 +44,6 @@ async fn main(spawner: Spawner) {
     let mut dah_deb = PaddleDebouncer::new(dah_pin);
 
     let mut keyer = Keyer::new(WPM, KEYER_MODE);
-
-    let mut last_key_out = false;
 
     loop {
         let dit_emit = dit_deb.tick();
@@ -81,8 +81,14 @@ async fn main(spawner: Spawner) {
             info!("{}", x.as_str());
 
             match x {
-                KeyEvent::KeyOn => led.set_high(),
-                KeyEvent::KeyOff => led.set_low(),
+                KeyEvent::KeyOn => {
+                    led.set_high();
+                    key_out.set_low();
+                },
+                KeyEvent::KeyOff => {
+                    led.set_low();
+                    key_out.set_high();
+                },
                 _ => {}
             }
         }
