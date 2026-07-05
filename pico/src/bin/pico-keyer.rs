@@ -44,7 +44,8 @@ async fn main(spawner: Spawner) {
     let mut pwm_config = pwm::Config::default();
     pwm_config.top = 22321;
     pwm_config.divider = 8.into();
-    pwm_config.compare_a = 200;
+    // pwm_config.compare_a = 200;
+    pwm_config.compare_a = pwm_config.top / 2;
     pwm_config.enable = true;
     let mut buzzer_pwm = Pwm::new_output_a(p.PWM_SLICE7, p.PIN_14, pwm_config.clone());
     pwm_config.enable = false;
