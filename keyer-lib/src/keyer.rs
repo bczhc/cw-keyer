@@ -88,6 +88,8 @@ pub struct Keyer {
     word_deadline: Option<u64>,
     straight_hold_start: u64,
     events: HVec<KeyEvent, EVENTS_CAP>,
+    add_interleaved_dit: bool,
+    add_interleaved_dah: bool,
 }
 
 impl Keyer {
@@ -114,6 +116,8 @@ impl Keyer {
             word_deadline: None,
             straight_hold_start: 0,
             events: HVec::new(),
+            add_interleaved_dit: false,
+            add_interleaved_dah: false,
         }
     }
 
@@ -127,21 +131,31 @@ impl Keyer {
     /// Do **not** call every tick — only when the pin state *changes*.
     ///
     /// `now` is the current time in microseconds.
-    pub fn set_dit(&mut self, pressed: bool, now: u64) -> bool {
+    pub fn set_dit(&mut self, pressed: bool, now: u64) {
         if self.mode == KeyerMode::Straight {
             let was_any = self.dit_paddle || self.dah_paddle;
             self.dit_paddle = pressed;
             let is_any = self.dit_paddle || self.dah_paddle;
             self.straight_key_update(was_any, is_any, now);
-            return true;
+            return;
         }
         self.dit_paddle = pressed;
         if pressed {
             self.last_pressed = Some(Element::Dit);
+            if self.add_interleaved_dah && self.dah_paddle {
+                self.enqueue(Element::Dah);
+                self.add_interleaved_dah = false;
+            }
             self.enqueue(Element::Dit);
-            return true;
+        } else {
+            if self.dah_paddle {
+                self.add_interleaved_dah = true;
+            } else {
+                // all not pressed
+                self.add_interleaved_dit = false;
+                self.add_interleaved_dah = false;
+            }
         }
-        false
     }
 
     /// Call on a **rising edge** of the dah paddle (physical press).
@@ -150,21 +164,31 @@ impl Keyer {
     /// Do **not** call every tick — only when the pin state *changes*.
     ///
     /// `now` is the current time in microseconds.
-    pub fn set_dah(&mut self, pressed: bool, now: u64) -> bool {
+    pub fn set_dah(&mut self, pressed: bool, now: u64) {
         if self.mode == KeyerMode::Straight {
             let was_any = self.dit_paddle || self.dah_paddle;
             self.dah_paddle = pressed;
             let is_any = self.dit_paddle || self.dah_paddle;
             self.straight_key_update(was_any, is_any, now);
-            return true;
+            return;
         }
         self.dah_paddle = pressed;
         if pressed {
             self.last_pressed = Some(Element::Dah);
+            if self.add_interleaved_dit && self.dit_paddle {
+                self.enqueue(Element::Dit);
+                self.add_interleaved_dit = false;
+            }
             self.enqueue(Element::Dah);
-            return true;
+        } else {
+            if self.dit_paddle {
+                self.add_interleaved_dit = true;
+            } else {
+                // all not pressed
+                self.add_interleaved_dit = false;
+                self.add_interleaved_dah = false;
+            }
         }
-        false
     }
 
     fn straight_key_update(&mut self, was_any: bool, is_any: bool, now: u64) {
@@ -260,6 +284,8 @@ impl Keyer {
         core::mem::replace(&mut self.events, HVec::new())
     }
 
+    /// Pop an element from the queue and play it, or, if the queue is empty thus it means
+    /// the paddle is being held then this function decides which element to play next.
     fn serve_queue_or_decide(&mut self, now: u64) {
         if let Some(element) = self.queue.pop_front() {
             self.start_element(element, now);
@@ -284,8 +310,10 @@ impl Keyer {
             }
         } else if self.dit_paddle {
             self.enqueue(Element::Dit);
+            self.add_interleaved_dit = false;
         } else if self.dah_paddle {
             self.enqueue(Element::Dah);
+            self.add_interleaved_dah = false;
         } else if self.mode == KeyerMode::IambicB && self.squeezed_last_element {
             if let Some(ref last) = self.last_queued {
                 self.enqueue(last.opposite());
