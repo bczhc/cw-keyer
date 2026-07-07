@@ -126,8 +126,14 @@ sudo chmod 777 /dev/ttyACM0 && sudo stty -F /dev/ttyACM0 115200 min 1 time 0 ign
 cat /dev/ttyACM0 | pee ./audio-out.py ./decoder-wtype.py visualizer/target/debug/visualizer
 ```
 
+**Actual PCB**
+
+![img](https://github.com/user-attachments/assets/8dae059f-e513-4ccd-843a-0e06c3ad90e0)
+
+It supports connecting to the radio.
+
 ## Notes
 
-I use this as a software-defined Morse keyer solution. Stuff is _mostly_ vibe coded with OpenCode:deepseek-v4-pro - fair warning. The README however, is written by me all by-hand :).
+I use this as a software-defined Morse keyer solution. The keyer lib, debounce algorithm and those scripts, are _mostly_ vibe coded with OpenCode:deepseek-v4-pro. Things besides these are written/designed by me.
 
 The project is inspired by <https://www.youtube.com/watch?v=Hn4j2nfdKNE> and their <https://didahdit.com> website.
