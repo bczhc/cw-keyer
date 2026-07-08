@@ -17,8 +17,6 @@ pub fn current_micro() -> u64 {
 
 /// Input -> cancellation debouncer -> quirk debouncer -> debounced
 pub struct PaddleDebouncer {
-    input: Input<'static>,
-
     cancellation: debouncer::CancellationDebouncer,
     cancellation_debounced: bool,
 
@@ -27,9 +25,8 @@ pub struct PaddleDebouncer {
 }
 
 impl PaddleDebouncer {
-    pub fn new(input: Input<'static>) -> Self {
+    pub fn new() -> Self {
         Self {
-            input,
             quirk: debouncer::Debouncer::new(),
             cancellation: debouncer::CancellationDebouncer::new(),
             cancellation_debounced: false,
@@ -38,10 +35,10 @@ impl PaddleDebouncer {
     }
 
     #[inline(always)]
-    pub fn tick(&mut self) -> Option<Action> {
+    pub fn tick(&mut self, input_active: bool) -> Option<Action> {
         let now = current_micro();
 
-        let emit = self.cancellation.poll(now, self.input.is_low());
+        let emit = self.cancellation.poll(now, input_active);
         if let Some(e) = emit {
             self.cancellation_debounced = matches!(e, Action::Down);
         }
@@ -52,10 +49,5 @@ impl PaddleDebouncer {
         }
 
         emit
-    }
-
-    #[inline(always)]
-    pub fn final_debounced(&self) -> bool {
-        self.quirk_debounced
     }
 }

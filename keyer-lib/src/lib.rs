@@ -2,3 +2,4 @@
 
 pub mod debouncer;
 pub mod keyer;
+pub mod player;
