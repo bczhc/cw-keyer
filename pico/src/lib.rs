@@ -1,6 +1,7 @@
 #![no_std]
 #![feature(decl_macro)]
 
+use embassy_futures::yield_now;
 use embassy_rp::gpio::Input;
 use keyer_lib::debouncer;
 use keyer_lib::debouncer::Action;
@@ -14,6 +15,7 @@ pub fn current_nano() -> u64 {
 pub fn current_micro() -> u64 {
     embassy_time::Instant::now().as_micros()
 }
+
 
 /// Input -> cancellation debouncer -> quirk debouncer -> debounced
 pub struct PaddleDebouncer {

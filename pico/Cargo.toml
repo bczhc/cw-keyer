@@ -24,8 +24,13 @@ embassy-sync = { version = "0.8.0", features = ["defmt"] }
 embassy-futures = "0.1.2"
 embassy-usb = "0.6.0"
 embassy-usb-logger = "0.6.0"
+ssd1306-async = { git = "https://github.com/kalkyl/ssd1306-async" }
+embedded-graphics = "0.8.2"
 log = "0.4.33"
-
+bitvec = {version = "1.1.1", default-features = false}
+heapless = "0.9.3"
+strum = {version = "0.28.0", default-features = false, features = ["strum_macros"]}
+strum_macros = {version = "0.28.0", default-features = false}
 keyer-lib = { path = "../keyer-lib" }
 
 

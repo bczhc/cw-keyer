@@ -210,10 +210,12 @@ impl Keyer {
             } else {
                 Element::Dit
             };
-            self.events.push(match element {
-                Element::Dit => KeyEvent::Dit,
-                Element::Dah => KeyEvent::Dah,
-            }).ok();
+            self.events
+                .push(match element {
+                    Element::Dit => KeyEvent::Dit,
+                    Element::Dah => KeyEvent::Dah,
+                })
+                .ok();
 
             self.char_deadline = Some(now + 3 * self.inter_element);
             self.word_deadline = Some(now + 7 * self.inter_element);
@@ -260,11 +262,13 @@ impl Keyer {
         }
 
         if self.key_on != prev {
-            self.events.push(if self.key_on {
-                KeyEvent::KeyOn
-            } else {
-                KeyEvent::KeyOff
-            }).ok();
+            self.events
+                .push(if self.key_on {
+                    KeyEvent::KeyOn
+                } else {
+                    KeyEvent::KeyOff
+                })
+                .ok();
         }
 
         if let Some(dl) = self.char_deadline {
@@ -331,10 +335,12 @@ impl Keyer {
     fn enqueue(&mut self, element: Element) {
         self.queue.push_back(element).ok();
         self.last_queued = Some(element);
-        self.events.push(match element {
-            Element::Dit => KeyEvent::Dit,
-            Element::Dah => KeyEvent::Dah,
-        }).ok();
+        self.events
+            .push(match element {
+                Element::Dit => KeyEvent::Dit,
+                Element::Dah => KeyEvent::Dah,
+            })
+            .ok();
     }
 
     fn start_element(&mut self, element: Element, now: u64) {
@@ -353,5 +359,9 @@ impl Keyer {
         let end = now + duration;
         self.char_deadline = Some(end + 3 * self.inter_element);
         self.word_deadline = Some(end + 7 * self.inter_element);
+    }
+
+    pub fn is_idle(&self) -> bool {
+        matches!(self.play_state, PlayState::Idle) && self.queue.is_empty()
     }
 }
