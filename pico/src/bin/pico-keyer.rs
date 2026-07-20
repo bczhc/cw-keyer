@@ -61,6 +61,7 @@ static KEYER_WPM: AtomicU32 = AtomicU32::new(25);
 
 static UPDATE_DISPLAY: Signal<ThreadModeRawMutex, ()> = Signal::new();
 static DISPLAY_ON: AtomicBool = AtomicBool::new(false);
+static PLAY_CW: Signal<ThreadModeRawMutex, ()> = Signal::new();
 
 struct KeyerConfig {
     wpm: u32,
@@ -129,7 +130,7 @@ async fn main(spawner: Spawner) {
     let driver = Driver::new(p.USB, Irqs);
     spawner.spawn(unwrap!(logger_task(driver)));
     spawner.spawn(unwrap!(led_loop(led)));
-    // spawner.spawn(unwrap!(ext_button_monitor(ext_button)));
+    spawner.spawn(unwrap!(cw_player_task()));
     spawner.spawn(unwrap!(button_handler((btn1, btn2, btn3))));
     spawner.spawn(unwrap!(display_task(display)));
 
@@ -229,13 +230,12 @@ async fn main(spawner: Spawner) {
 }
 
 #[embassy_executor::task]
-async fn ____cw_player_task(mut ext_button: Input<'static>) {
+async fn cw_player_task() {
     let mut playing = false;
 
     loop {
-        ext_button.wait_for_any_edge().await;
-        let active = ext_button.is_low();
-        if !playing && active {
+        PLAY_CW.wait().await;
+        if !playing {
             playing = true;
 
             let mut player = Player::new(25.0);
@@ -339,6 +339,13 @@ async fn button_handler(mut buttons: (Input<'static>, Input<'static>, Input<'sta
                 // fake wake
                 continue;
             }
+
+            // special handling for "play cw"
+            if buttons.2.is_low() && buttons.0.is_high() && APP_MODE.load(Ordering::Acquire) == AppMode::Keyer as u8 {
+                PLAY_CW.signal(());
+                continue
+            }
+
             info!("nav button update");
             if APP_MODE.load(Ordering::Acquire) != AppMode::Settings as u8 {
                 continue;
