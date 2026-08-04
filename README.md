@@ -125,6 +125,8 @@ cat /dev/ttyACM0 | pee ./audio-out.py ./decoder-wtype.py visualizer/target/debug
 
 ![img](https://github.com/user-attachments/assets/8dae059f-e513-4ccd-843a-0e06c3ad90e0)
 
+**(v2)**
+
 ![img](https://github.com/user-attachments/assets/096790a0-a555-4ee9-b270-9c9432ce6aee)
 
 It supports connecting to the radio.
