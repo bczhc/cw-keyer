@@ -53,6 +53,10 @@ bind_interrupts!(struct Irqs {
 
 const LONG_PRESS_TIME: u64 = 1_000_000; /* 1s */
 
+/// Global switch controlling whether the OLED screen is enabled at power-on.
+/// Set to `false` to disable the screen (skips display init + startup screen).
+const ENABLE_SCREEN: bool = true;
+
 static LED_STATE: Signal<ThreadModeRawMutex, bool> = Signal::new();
 static KEY_STATE: Signal<ThreadModeRawMutex, bool> = Signal::new();
 static KEYER_CONFIG_UPDATE: Signal<ThreadModeRawMutex, ()> = Signal::new();
@@ -119,20 +123,22 @@ async fn main(spawner: Spawner) {
         c.frequency = 400_000;
         c
     });
-    let mut display = init_display(i2c).await;
     let mut btn1 = Input::new(p.PIN_8, Pull::Up);
     let mut btn2 = Input::new(p.PIN_5, Pull::Up);
     let mut btn3 = Input::new(p.PIN_9, Pull::Up);
     let led = Output::new(p.PIN_25, Level::Low);
 
-    show_startup_display(&mut display).await;
+    if ENABLE_SCREEN {
+        let mut display = init_display(i2c).await;
+        show_startup_display(&mut display).await;
+        spawner.spawn(unwrap!(display_task(display)));
+    }
 
     let driver = Driver::new(p.USB, Irqs);
     spawner.spawn(unwrap!(logger_task(driver)));
     spawner.spawn(unwrap!(led_loop(led)));
     spawner.spawn(unwrap!(cw_player_task()));
     spawner.spawn(unwrap!(button_handler((btn1, btn2, btn3))));
-    spawner.spawn(unwrap!(display_task(display)));
 
     // The final key output. Active-low.
     let mut key_pin_out = Output::new(p.PIN_4, Level::High);
