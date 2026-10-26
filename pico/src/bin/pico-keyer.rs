@@ -65,6 +65,7 @@ static KEYER_CONFIG_UPDATE: Signal<ThreadModeRawMutex, ()> = Signal::new();
 static KEYER_CONFIG: Mutex<ThreadModeRawMutex, KeyerConfig> = Mutex::new(KeyerConfig::default());
 static KEYER_WPM: AtomicU32 = AtomicU32::new(DEFAULT_WPM);
 static MACRO_WPM: AtomicU32 = AtomicU32::new(DEFAULT_MACRO_WPM);
+static TOUCH_ENABLED: AtomicBool = AtomicBool::new(false);
 
 static UPDATE_DISPLAY: Signal<ThreadModeRawMutex, ()> = Signal::new();
 static DISPLAY_ON: AtomicBool = AtomicBool::new(false);
@@ -135,6 +136,7 @@ async fn main(spawner: Spawner) {
     let mut btn2 = Input::new(p.PIN_5, Pull::Up);
     let mut btn3 = Input::new(p.PIN_9, Pull::Up);
     let led = Output::new(p.PIN_25, Level::Low);
+    let mut touch_btn = Input::new(p.PIN_10, Pull::None);
 
     if ENABLE_SCREEN {
         let mut display = init_display(i2c).await;
@@ -147,6 +149,7 @@ async fn main(spawner: Spawner) {
     spawner.spawn(unwrap!(led_loop(led)));
     spawner.spawn(unwrap!(macro_player_task()));
     spawner.spawn(unwrap!(button_handler((btn1, btn2, btn3))));
+    spawner.spawn(unwrap!(touch_keyer_task(touch_btn)));
 
     // The final key output. Active-low.
     let mut key_pin_out = Output::new(p.PIN_4, Level::High);
@@ -405,6 +408,16 @@ async fn output_task(mut key_out: KeyOut) {
 }
 
 #[embassy_executor::task]
+async fn touch_keyer_task(mut touch_btn: Input<'static>) {
+    loop {
+        touch_btn.wait_for_any_edge().await;
+        if TOUCH_ENABLED.load(Ordering::Acquire) {
+            KEY_STATE.signal(touch_btn.is_low());
+        }
+    }
+}
+
+#[embassy_executor::task]
 async fn logger_task(driver: Driver<'static, USB>) {
     embassy_usb_logger::run!(1024, log::LevelFilter::Info, driver);
 }
@@ -648,7 +661,7 @@ mod display_draw {
 }
 
 pub mod settings {
-    use crate::DEFAULT_WPM;
+    use crate::{DEFAULT_WPM, TOUCH_ENABLED};
     use crate::{DEFAULT_MACRO_WPM, KEYER_CONFIG, KEYER_CONFIG_UPDATE, MACRO_WPM};
     use core::fmt;
     use core::str::FromStr;
@@ -666,6 +679,8 @@ pub mod settings {
         Wpm(u32),
         #[strum(serialize = "Macro WPM")]
         MacroWpm(u32),
+        #[strum(serialize = "Touch Enabled")]
+        EnableTouch(u32),
     }
 
     static KEYER_MODES: [KeyerMode; 4] = [
@@ -675,10 +690,11 @@ pub mod settings {
         KeyerMode::Straight,
     ];
 
-    pub static MENU_ENTRIES: Mutex<ThreadModeRawMutex, [Menu; 3]> = Mutex::new([
+    pub static MENU_ENTRIES: Mutex<ThreadModeRawMutex, [Menu; 4]> = Mutex::new([
         Menu::Mode { index: 2 /* Ultimatic is the default */ },
         Menu::Wpm(DEFAULT_WPM),
         Menu::MacroWpm(DEFAULT_MACRO_WPM),
+        Menu::EnableTouch(0),
     ]);
     pub static MENU_INDEX: AtomicUsize = AtomicUsize::new(0);
 
@@ -786,6 +802,19 @@ pub mod settings {
                 }
                 MACRO_WPM.store(*wpm, Ordering::Release);
             }
+            Menu::EnableTouch(x) => {
+                match direction {
+                    NavDirection::Prev => {
+                        *x = 0;
+                        TOUCH_ENABLED.store(false, Ordering::Release);
+                    }
+                    NavDirection::Next => {
+                        *x = 1;
+                        TOUCH_ENABLED.store(true, Ordering::Release);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -810,6 +839,12 @@ pub mod settings {
                 let mut s = heapless::String::<32>::new();
                 use fmt::Write;
                 write!(&mut s, "{}", *wpm).unwrap();
+                s
+            }
+            Menu::EnableTouch(x) => {
+                let mut s = heapless::String::<32>::new();
+                use fmt::Write;
+                write!(&mut s, "{}", *x).unwrap();
                 s
             }
         }
