@@ -56,12 +56,13 @@ const LONG_PRESS_TIME: u64 = 1_000_000; /* 1s */
 /// Global switch controlling whether the OLED screen is enabled at power-on.
 /// Set to `false` to disable the screen (skips display init + startup screen).
 const ENABLE_SCREEN: bool = true;
+const DEFAULT_WPM: u32 = 21;
 
 static LED_STATE: Signal<ThreadModeRawMutex, bool> = Signal::new();
 static KEY_STATE: Signal<ThreadModeRawMutex, bool> = Signal::new();
 static KEYER_CONFIG_UPDATE: Signal<ThreadModeRawMutex, ()> = Signal::new();
 static KEYER_CONFIG: Mutex<ThreadModeRawMutex, KeyerConfig> = Mutex::new(KeyerConfig::default());
-static KEYER_WPM: AtomicU32 = AtomicU32::new(25);
+static KEYER_WPM: AtomicU32 = AtomicU32::new(DEFAULT_WPM);
 
 static UPDATE_DISPLAY: Signal<ThreadModeRawMutex, ()> = Signal::new();
 static DISPLAY_ON: AtomicBool = AtomicBool::new(false);
@@ -75,7 +76,7 @@ struct KeyerConfig {
 impl const Default for KeyerConfig {
     fn default() -> Self {
         Self {
-            wpm: 25,
+            wpm: DEFAULT_WPM,
             mode: KeyerMode::Ultimatic,
         }
     }
@@ -244,7 +245,7 @@ async fn cw_player_task() {
         if !playing {
             playing = true;
 
-            let mut player = Player::new(25.0);
+            let mut player = Player::new(23.0);
             player.set_code(
                 "-.-. --.-/-.-. --.-/-.-. --.-/-.. ./-... -.. ....- .-- -- --.-/.--. ... ./-.-",
             );
@@ -644,6 +645,7 @@ mod display_draw {
 }
 
 pub mod settings {
+    use crate::DEFAULT_WPM;
     use crate::{KEYER_CONFIG, KEYER_CONFIG_UPDATE};
     use core::fmt;
     use core::str::FromStr;
@@ -669,7 +671,7 @@ pub mod settings {
     ];
 
     pub static MENU_ENTRIES: Mutex<ThreadModeRawMutex, [Menu; 2]> =
-        Mutex::new([Menu::Mode { index: 2 /* Ultimatic is the default */ }, Menu::Wpm(25)]);
+        Mutex::new([Menu::Mode { index: 2 /* Ultimatic is the default */ }, Menu::Wpm(DEFAULT_WPM)]);
     pub static MENU_INDEX: AtomicUsize = AtomicUsize::new(0);
 
     pub enum NavDirection {
