@@ -136,7 +136,7 @@ async fn main(spawner: Spawner) {
     let mut btn2 = Input::new(p.PIN_5, Pull::Up);
     let mut btn3 = Input::new(p.PIN_9, Pull::Up);
     let led = Output::new(p.PIN_25, Level::Low);
-    let mut touch_btn = Input::new(p.PIN_10, Pull::None);
+    let touch_btn = Input::new(p.PIN_10, Pull::None);
 
     if ENABLE_SCREEN {
         let mut display = init_display(i2c).await;
@@ -149,7 +149,6 @@ async fn main(spawner: Spawner) {
     spawner.spawn(unwrap!(led_loop(led)));
     spawner.spawn(unwrap!(macro_player_task()));
     spawner.spawn(unwrap!(button_handler((btn1, btn2, btn3))));
-    spawner.spawn(unwrap!(touch_keyer_task(touch_btn)));
 
     // The final key output. Active-low.
     let mut key_pin_out = Output::new(p.PIN_4, Level::High);
@@ -192,8 +191,9 @@ async fn main(spawner: Spawner) {
             keyer = KEYER_CONFIG.lock().await.create_keyer();
         }
 
-        // Start keyer scanning
-        let dit_emit = dit_deb.tick(dit_pin.is_low());
+        // Start keyer scanning. Touch acts as the dit paddle.
+        let touch_active = TOUCH_ENABLED.load(Ordering::Acquire) && touch_btn.is_low();
+        let dit_emit = dit_deb.tick(dit_pin.is_low() || touch_active);
         let dah_emit = dah_deb.tick(dah_pin.is_low());
 
         let now = current_micro();
@@ -404,16 +404,6 @@ async fn output_task(mut key_out: KeyOut) {
         LED_STATE.signal(key);
         key_out.buzzer_active(key);
         key_out.pin_out_active(key);
-    }
-}
-
-#[embassy_executor::task]
-async fn touch_keyer_task(mut touch_btn: Input<'static>) {
-    loop {
-        touch_btn.wait_for_any_edge().await;
-        if TOUCH_ENABLED.load(Ordering::Acquire) {
-            KEY_STATE.signal(touch_btn.is_low());
-        }
     }
 }
 
