@@ -84,6 +84,10 @@ pub struct Keyer {
     inter_element: u64,
     dit_len: u64,
     dah_len: u64,
+    /// Character-space length in dit units (standard is 3).
+    pub char_space_units: u64,
+    /// Word-space length in dit units (standard is 7).
+    pub word_space_units: u64,
     char_deadline: Option<u64>,
     word_deadline: Option<u64>,
     straight_hold_start: u64,
@@ -112,6 +116,8 @@ impl Keyer {
             inter_element: unit,
             dit_len: unit,
             dah_len: 3 * unit,
+            char_space_units: 3,
+            word_space_units: 5,
             char_deadline: None,
             word_deadline: None,
             straight_hold_start: 0,
@@ -217,8 +223,8 @@ impl Keyer {
                 })
                 .ok();
 
-            self.char_deadline = Some(now + 3 * self.inter_element);
-            self.word_deadline = Some(now + 7 * self.inter_element);
+            self.char_deadline = Some(now + self.char_space_units * self.inter_element);
+            self.word_deadline = Some(now + self.word_space_units * self.inter_element);
         }
     }
 
@@ -357,8 +363,8 @@ impl Keyer {
         self.squeezed_last_element = self.dit_paddle && self.dah_paddle;
 
         let end = now + duration;
-        self.char_deadline = Some(end + 3 * self.inter_element);
-        self.word_deadline = Some(end + 7 * self.inter_element);
+        self.char_deadline = Some(end + self.char_space_units * self.inter_element);
+        self.word_deadline = Some(end + self.word_space_units * self.inter_element);
     }
 
     pub fn is_idle(&self) -> bool {
